@@ -1704,7 +1704,7 @@ function advanceNPC(dt){
     const d=nearest(npc,player);
     npc.shoot=Math.max(0,npc.shoot-dt);
     if(npc.stagger>time){
-      animatePerson(npc.model,time,{shoot:0,attack:.35});
+      animatePerson(npc.model,time,{hurt:(npc.stagger-time)/.34});
       continue;
     }
     let moving=0;
@@ -1902,7 +1902,7 @@ function movePlayer(dt,actor=lead){
   player.attack=Math.max(0,player.attack-dt);
   player.shoot=Math.max(0,player.shoot-dt);
   if(player.shoot===0)reticle.classList.remove('firing');
-  animatePerson(hero,time,{speed:player.mode==='foot'?player.speed:0,attack:player.attack/.32,shoot:player.shoot,riding:boat});
+  animatePerson(hero,time,{speed:player.mode==='foot'?player.speed:0,attack:player.attack/.32,shoot:player.shoot,riding:boat,hurt:player.mode==='foot'?1-(time-player.lastHit)/.35:0});
 }
 function viewport(dt,actor=lead){
   const {player,view,camera}=actor;

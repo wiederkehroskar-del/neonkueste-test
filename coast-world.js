@@ -1405,43 +1405,110 @@ export function weaponPickup(parent,point,index){
   cradle.add(pickup);
   return {root,cradle};
 }
-export function animatePerson(actor,time,{speed=0,attack=0,shoot=0,dead=false,policeAim=false,riding=false}={}){
+const mix=(a,b,t)=>a+(b-a)*t;
+const smooth=t=>t<=0?0:t>=1?1:t*t*(3-2*t);
+// Kampfanimationen: Schlag-Kombination, beidhändiges Zielen mit Rückstoss, Trefferreaktion, Sturz
+export function animatePerson(actor,time,{speed=0,attack=0,shoot=0,dead=false,policeAim=false,riding=false,hurt=0}={}){
   actor.shade.visible=!riding;
+  const [left,right]=actor.arms;
+  const base=side=>side*.137;
   if(dead){
+    if(!actor.fallSide){actor.fallSide=Math.random()<.5?-1:1;actor.fallDir=Math.random()<.55?1:-1;}
     actor.fade=Math.min(1,actor.fade+.067);
-    actor.rig.rotation.x=-Math.PI*.49*Math.sin(actor.fade*Math.PI/2);
+    const f=Math.sin(actor.fade*Math.PI/2);
+    actor.rig.rotation.set(-Math.PI*.49*f*actor.fallDir,0,actor.fallSide*.22*f);
     actor.rig.position.y=.125*actor.fade;
     actor.shade.scale.set(.91,.76+actor.fade*.81,1);
+    for(const [i,{arm,forearm}] of actor.arms.entries()){
+      const side=i?1:-1;
+      arm.rotation.set(mix(0,-2.5*actor.fallDir+(i?.5:-.3),f*.8),0,base(side)+side*1.1*f);
+      forearm.rotation.x=-.3*f;
+    }
+    for(const [i,{leg,shin}] of actor.legs.entries()){leg.rotation.set((i?.25:-.15)*f,0,(i?.18:-.12)*f);shin.rotation.x=(i?.5:.15)*f;}
+    if(actor.head)actor.head.rotation.set(.35*f*actor.fallDir,.4*actor.fallSide*f,0);
     return;
   }
-  actor.fade=0;
-  actor.rig.rotation.x=0;
+  actor.fade=0;actor.fallSide=0;
+  actor.rig.rotation.set(0,0,0);
   actor.rig.position.y=0;
+  if(actor.head)actor.head.rotation.set(0,0,0);
   const run=clamp(speed/7,0,1.2);
   if(run>.02)actor.at+=.19*run+.05;
   const t=actor.at;
   for(const [i,{leg,shin}] of actor.legs.entries()){
     const offset=t+i*Math.PI;
-    leg.rotation.x=Math.sin(offset)*run*.75;
+    leg.rotation.set(Math.sin(offset)*run*.75,0,0);
     shin.rotation.x=Math.max(0,Math.sin(offset-.65))*run*.66;
   }
   for(const [i,{arm,forearm}] of actor.arms.entries()){
-    arm.rotation.x=-Math.sin(t+i*Math.PI)*run*.62;
+    arm.rotation.set(-Math.sin(t+i*Math.PI)*run*.62,0,base(i?1:-1));
     forearm.rotation.x=-.125;
   }
-  if(attack>0){
-    const extend=Math.sin(attack*Math.PI);
-    actor.arms[1].arm.rotation.x=-.45-extend*1.35;
-    actor.arms[1].forearm.rotation.x=-.84+extend*.79;
-    actor.rig.rotation.y=extend*.23;
-  }else{
-    actor.rig.rotation.y=0;
-    if(shoot>0||policeAim){
-      actor.arms[1].arm.rotation.x=-1.45;
-      actor.arms[1].forearm.rotation.x=-.16;
+  const still=1-clamp(run,0,1);
+  // Schlagen
+  if(attack>(actor.prevAttack||0)+.2){actor.punch=(actor.punch||0)+1;actor.guardUntil=time+.75;}
+  actor.prevAttack=attack;
+  const guard=clamp(((actor.guardUntil||0)-time)/.25,0,1);
+  if(guard>0){
+    for(const [i,{arm,forearm}] of actor.arms.entries()){
+      const side=i?1:-1;
+      arm.rotation.x=mix(arm.rotation.x,-.42,guard);
+      arm.rotation.z=mix(arm.rotation.z,base(side)-side*.42,guard);
+      forearm.rotation.x=mix(forearm.rotation.x,-2.2,guard);
     }
   }
+  if(attack>0){
+    const u=1-attack,combo=actor.punch%3;
+    const hand=combo===1?left:right,sign=combo===1?-1:1;
+    const upper=combo===2;
+    let armX,foreX,twist,lean;
+    if(u<.2){const k=smooth(u/.2);armX=mix(-.42,-.25,k);foreX=mix(-2.2,-2.35,k);twist=-.28*k;lean=.03*k;}
+    else if(u<.45){const k=smooth((u-.2)/.25);armX=mix(-.25,upper?-2.35:-1.62,k);foreX=mix(-2.35,upper?-1.25:-.04,k);twist=mix(-.28,.55,k);lean=mix(.03,upper?.05:-.16,k);}
+    else{const k=smooth((u-.45)/.55);armX=mix(upper?-2.35:-1.62,-.42,k);foreX=mix(upper?-1.25:-.04,-2.2,k);twist=mix(.55,0,k);lean=mix(upper?.05:-.16,0,k);}
+    hand.arm.rotation.x=armX;hand.forearm.rotation.x=foreX;
+    hand.arm.rotation.z=base(sign)-sign*(upper?.25:.12);
+    actor.rig.rotation.y=twist*sign;
+    actor.rig.rotation.x=lean;
+    const front=actor.legs[sign>0?0:1],back=actor.legs[sign>0?1:0];
+    const step=Math.sin(clamp(u/.45,0,1)*Math.PI*.5)*(1-smooth((u-.5)/.5))*still;
+    front.leg.rotation.x+=-.38*step;front.shin.rotation.x+=.22*step;
+    back.leg.rotation.x+=.24*step;back.shin.rotation.x+=.1*step;
+    if(actor.head)actor.head.rotation.y=-twist*sign*.4;
+  }else if(shoot>0||policeAim||(actor.aimUntil||0)>time){
+    // Schiessen: beidhändiger Anschlag, Rückstoss, Waffe bleibt kurz oben
+    if(shoot>(actor.prevShoot||0)+.02)actor.shotAt=time;
+    if(shoot>0||policeAim)actor.aimUntil=time+(policeAim?.25:1.1);
+    const aim=clamp(((actor.aimUntil||0)-time)/.3,0,1);
+    const rt=time-(actor.shotAt??-9);
+    const kick=rt>=0&&rt<.32?(1-rt/.32)**2:0;
+    right.arm.rotation.x=mix(right.arm.rotation.x,-1.5-kick*.42,aim);
+    right.arm.rotation.z=mix(right.arm.rotation.z,base(1)-.2,aim);
+    right.forearm.rotation.x=mix(right.forearm.rotation.x,-.06-kick*.34,aim);
+    left.arm.rotation.x=mix(left.arm.rotation.x,-1.36-kick*.36,aim);
+    left.arm.rotation.z=mix(left.arm.rotation.z,base(-1)+.62,aim);
+    left.forearm.rotation.x=mix(left.forearm.rotation.x,-.5-kick*.22,aim);
+    actor.rig.rotation.y=mix(0,.16,aim);
+    actor.rig.rotation.x=kick*.09;
+    if(actor.head){actor.head.rotation.y=-.12*aim;actor.head.rotation.x=kick*.12;}
+    if(still>0){actor.legs[0].leg.rotation.x+=-.14*aim*still;actor.legs[1].leg.rotation.x+=.12*aim*still;}
+  }
+  actor.prevShoot=shoot;
   actor.flame.visible=shoot>.065;
+  if(actor.flame.visible)actor.flame.rotation.z=Math.random()*Math.PI;
+  // Getroffen: zurückzucken, Kopf und Arme schlagen aus
+  const h=clamp(hurt,0,1);
+  if(h>0){
+    const jolt=Math.sin(h*Math.PI)*.9+h*.3;
+    actor.rig.rotation.x+=.2*jolt;
+    actor.rig.rotation.z+=(actor.hurtSide||(actor.hurtSide=Math.random()<.5?-1:1))*.12*jolt;
+    for(const [i,{arm,forearm}] of actor.arms.entries()){
+      const side=i?1:-1;
+      arm.rotation.x=mix(arm.rotation.x,-.75+side*.25,jolt);
+      arm.rotation.z=mix(arm.rotation.z,base(side)+side*.75,jolt);
+      forearm.rotation.x=mix(forearm.rotation.x,-.9,jolt);
+    }
+    if(actor.head)actor.head.rotation.x+=.45*jolt;
+  }else actor.hurtSide=0;
   actor.rig.position.y=Math.abs(Math.sin(t))*run*.037;
   if(riding){
     actor.rig.position.y=-.49;
