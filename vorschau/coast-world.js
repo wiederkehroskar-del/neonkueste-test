@@ -928,7 +928,7 @@ function onHills(x,z,r){
   const y=hillHeight(x,z);
   if(y===null||y<-.12||x<hills.x0+8||z<hills.z0+8||z>hills.z1-8)return false;
   const slope=Math.hypot(hillHeight(x+1.5,z)-hillHeight(x-1.5,z),hillHeight(x,z+1.5)-hillHeight(x,z-1.5))/3;
-  if(slope>.85)return false;
+  if(slope>1)return false;
   const cell=hills.trees.get(`${Math.floor(x/8)}:${Math.floor(z/8)}`);
   return !cell?.some(([tx,tz,radius])=>Math.hypot(x-tx,z-tz)<radius+r);
 }
@@ -950,7 +950,8 @@ function terrainHeight(x,z){
   if(p<4)return -.95+p/4*.86;
   const gap=Math.min(...flatRects.map(r=>rectGap(x,z,r)));
   if(gap===0)return -.09;
-  const hills=(1-Math.exp(-gap/48))*(14+fbm(x,z)*42)+Math.max(0,gap-140)*.22+fbm(x+400,z)*gap*.03;
+  const t=gap/55,ramp=t*t/(1+t*t); // beginnt flach, damit man vom Stadtrand in die Hügel gehen kann
+  const hills=ramp*(14+fbm(x,z)*42)+Math.max(0,gap-160)*.2+fbm(x+400,z)*gap*.025;
   const shore=clamp((x-12)/18,0,1);
   return -.09+hills*(1-shore)-1.4*shore*Math.min(1,gap/14);
 }
