@@ -11,6 +11,15 @@ const files={
   bench:'painted_wooden_bench',
   plant:'potted_plant_01',
   bin:'metal_trash_can',
+  // Poly Haven (CC0), für den Browser verkleinert
+  hydrant:'fire_hydrant',
+  aircon:'exterior_aircon_unit',
+  utility:'utility_box_01',
+  cafe:'outdoor_table_chair_set_01',
+  shrub:'shrub_02',
+  shrub2:'shrub_04',
+  planter:'planter_box_01',
+  trashbag:'trashbag',
 };
 
 export async function loadStreetModels(simplified){
@@ -49,7 +58,7 @@ export async function loadStreetModels(simplified){
     }
   });
   let timeout;
-  await Promise.race([Promise.all(jobs),new Promise(resolve=>{timeout=setTimeout(resolve,3500);})]);
+  await Promise.race([Promise.all(jobs),new Promise(resolve=>{timeout=setTimeout(resolve,7000);})]);
   clearTimeout(timeout);
 }
 export function addStreetModel(parent,name,x,y,z,height,angle=0){

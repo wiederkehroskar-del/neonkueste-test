@@ -386,6 +386,9 @@ function building(parent,{x,z,w=14,d=14,h=11,color=0xe1cbb5,seed=10,store,front=
   } else {
     box(root,concrete,w*.21,h+1.17,d*.18,2.15,.75,1.75);
     box(root,rail,w*.21,h+1.61,d*.18,1.84,.12,1.65);
+    addStreetModel(root,'aircon',-w*.22,h+.86,-d*.18,1.05,seed*.37);
+    if(w>12)addStreetModel(root,'aircon',-w*.22+1.6,h+.86,-d*.18,1.05,seed*.37);
+    if(seed%2)addStreetModel(root,'aircon',w*.25,h+.86,-d*.28,.95,seed*.11+1.57);
   }
   const levels=Math.max(2,Math.round(h/3.45));
   for(const [key,a,n] of [['s',0,w],['n',Math.PI,w],['e',Math.PI/2,d],['w',-Math.PI/2,d]]){
@@ -534,9 +537,17 @@ function palm(parent,x,z,scale=1,seed=7){
   leaves.castShadow=true;leaves.receiveShadow=true;
   leaves.position.set(bend,5.43,0);g.add(leaves);
 }
+function sidewalkExtras(root,x,seed){
+  const road=-Math.sign(x)||1;
+  if(seed%3===0&&addStreetModel(root,'hydrant',road*.85,0,2.7,.82,seed))contactShadow(root,road*.85,.016,2.7,.5,.5);
+  if(seed%3===1&&addStreetModel(root,'utility',-road*.55,0,-2.6,1.25,road>0?-Math.PI/2:Math.PI/2))contactShadow(root,-road*.55,.016,-2.6,.9,.7);
+  if(seed%4===1)addStreetModel(root,'trashbag',.55,0,2.35,.5,seed*.9);
+  if(seed%4===2&&addStreetModel(root,'cafe',-road*.2,0,-2.9,.95,seed*.4))contactShadow(root,-road*.2,.016,-2.9,2.2,2.2);
+}
 function parkedProps(parent,x,z,seed){
   const random=rng(seed);
   const root=group(parent,x,.16,z);
+  sidewalkExtras(root,x,seed);
   const mats=[material(0x7c6160),material(0x5f6e64),material(0x9f7b55),material(0x775349)];
   if(seed%2===0&&addStreetModel(root,'plant',0,0,0,1.38+(random()-.5)*.28,seed*.7)){
     contactShadow(root,0,.015,0,1.3,1.19);
@@ -674,6 +685,9 @@ function coastal(parent){
   const park=group(parent,19,0,32);
   photoFloor(park,'grass',0x9ea17d,0,0,13,13,4,.87,.03);
   for(const x of [-4.5,1.4,4.7])palm(park,x,3,1.1,x+5);
+  for(const [x,z,s,k] of [[-5,-4.6,1.2,'shrub'],[-3.6,5.3,1,'shrub2'],[3.4,5.4,1.15,'shrub'],[5.3,-4.8,1,'shrub2'],[-5.4,.6,.9,'shrub2']])
+    if(addStreetModel(park,k,x,.03,z,s,x*z))contactShadow(park,x,.035,z,1.6,1.6);
+  for(const z of [-2.6,2.6])addStreetModel(park,'planter',-2.3,.03,z,.62,Math.PI/2);
   box(park,curb,0,.15,0,3.1,.32,4.35);
   box(park,material(0x54928e,.32,.45),0,.325,0,2.72,.03,3.97,false);
   addPad(parent,helipad.x,helipad.z);
@@ -1001,13 +1015,13 @@ export function placeSunShadows(scene,x,z){
   sun.position.copy(sun.target.position).add(sunOffset);
 }
 const tire=material(0x262328,.96),metal=material(0xb0b5b9,.31,.62);
-const windowGlass=new T.MeshPhongMaterial({color:0x476270,specular:0xe9e4d9,shininess:86});
+const windowGlass=new T.MeshStandardMaterial({color:0x3d5664,roughness:.06,metalness:.72});
 const bumper=material(0x343840,.69);
 const whiteLamp=new T.MeshStandardMaterial({color:0xfff5de,emissive:0xffe8bc,emissiveIntensity:.64,roughness:.28});
 const tailLight=new T.MeshStandardMaterial({color:0xc73e54,emissive:0xc21e31,emissiveIntensity:.52,roughness:.29});
 const smokedChrome=material(0x777883,.35,.49);
 const amberLamp=new T.MeshBasicMaterial({color:0xf5a36a});
-const cabGlass=new T.MeshPhongMaterial({color:0x5f8193,vertexColors:true,specular:0xe0e1d9,shininess:91});
+const cabGlass=new T.MeshStandardMaterial({color:0x56707f,vertexColors:true,roughness:.05,metalness:.7});
 const carShell=new Map();
 const carPaint=new Map();
 const tireProfile=[[.259,-.15],[.376,-.165],[.413,-.149],[.433,-.107],[.443,-.066],[.443,.066],[.431,.114],[.411,.149],[.378,.167],[.26,.15]];
@@ -1088,7 +1102,7 @@ function autoPaint(color){
   if(!carPaint.has(key)){
     const surface=simpleLighting
       ?new T.MeshPhongMaterial({color,vertexColors:true,specular:0xd6ccc4,shininess:61})
-      :new T.MeshPhysicalMaterial({color,vertexColors:true,roughness:.29,metalness:.34,clearcoat:.72,clearcoatRoughness:.24});
+      :new T.MeshPhysicalMaterial({color,vertexColors:true,roughness:.36,metalness:.45,clearcoat:1,clearcoatRoughness:.06});
     carPaint.set(key,surface);
     modelMaterials.add(surface);
   }

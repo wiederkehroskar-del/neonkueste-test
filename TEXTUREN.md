@@ -15,3 +15,7 @@ Die alten Texturen liegen in `assets/3d/original-texturen/`.
 | miami-sky.hdr / .jpg | Himmel und Licht | kloofendal_48d_partly_cloudy_puresky |
 
 Die Dateien road, pavement und plaster werden vom Spiel nicht benutzt.
+
+## 3D-Modelle (Poly Haven, CC0, für den Browser vereinfacht)
+
+fire_hydrant, exterior_aircon_unit, utility_box_01, outdoor_table_chair_set_01, shrub_02, shrub_04, planter_box_01, trashbag (in `assets/3d/props/`).
