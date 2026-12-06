@@ -129,20 +129,22 @@ function tex(name,rx=1,ry=1,linear=false){
   if(!linear)map.colorSpace=T.SRGBColorSpace;
   map.wrapS=map.wrapT=T.RepeatWrapping;
   map.repeat.set(rx,ry);
-  map.anisotropy=8;
+  map.anisotropy=16;
   textureCache.set(key,map);
   return map;
 }
 function painted(color,map,repeatX,repeatY,roughness=.85){
   const surfaces={road:'boulevard',pavement:'promenade',plaster:'stucco'};
-  const newPhoto=surfaces[map];
-  const photo=tex(newPhoto||map,repeatX,repeatY);
+  const photoName=surfaces[map]||map;
+  const photo=tex(photoName,repeatX,repeatY);
   if(simpleLighting)return new T.MeshLambertMaterial({color,map:photo});
   const rendered=new T.MeshStandardMaterial({color,map:photo,roughness});
-  if(newPhoto){
-    rendered.normalMap=tex(`${newPhoto}-normal`,repeatX,repeatY,true);
-    rendered.normalScale.setScalar(map==='road'?.47:.36);
-  }
+  // Foto-Texturen (Poly Haven): Relief und Glanz für jede Oberfläche
+  const relief={boulevard:.9,promenade:.8,stucco:1.1,brick:1.2,roof:1.3,grass:.9};
+  rendered.normalMap=tex(`${photoName}-normal`,repeatX,repeatY,true);
+  rendered.normalScale.setScalar(relief[photoName]??.8);
+  rendered.roughnessMap=tex(`${photoName}-rough`,repeatX,repeatY,true);
+  rendered.roughness=Math.min(1,roughness*1.12);
   return rendered;
 }
 function solid(parent,geometry,mat,x,y,z,w,h,d,shadow=true){
@@ -954,7 +956,7 @@ export function disposeWorld(root){
   });
   for(const geo of geometries)geo.dispose();
   for(const mat of materials){
-    for(const tex of [mat.map,mat.normalMap])if(tex&&!liveTextures.has(tex))tex.dispose();
+    for(const tex of [mat.map,mat.normalMap,mat.roughnessMap])if(tex&&!liveTextures.has(tex))tex.dispose();
     mat.dispose();
   }
   root.removeFromParent();
@@ -962,32 +964,32 @@ export function disposeWorld(root){
 export function setupScene(renderer,lightweight=false){
   simpleLighting=lightweight;
   const scene=new T.Scene();
-  scene.background=new T.Color(0xbfc8cf);
-  scene.fog=new T.FogExp2(0xb9bfc5,.0054);
-  scene.add(new T.HemisphereLight(0xe1edff,0x858297,1.86));
-  const sun=new T.DirectionalLight(0xffd6ae,2.6);
+  scene.background=new T.Color(0xa9c8e4);
+  scene.fog=new T.FogExp2(0xbfd3e3,.0038);
+  scene.add(new T.HemisphereLight(0xd6e9ff,0x9c8f7d,lightweight?1.9:1.25));
+  const sun=new T.DirectionalLight(0xfff0d8,lightweight?2.8:3.6);
   const sunOffset=new T.Vector3(-47,34,27);
   sun.position.copy(sunOffset);
   sun.target.position.set(1,0,4);
   sun.castShadow=true;
-  sun.shadow.mapSize.set(lightweight?1024:2048,lightweight?1024:2048);
+  sun.shadow.mapSize.set(lightweight?1024:4096,lightweight?1024:4096);
   sun.shadow.camera.left=-54;sun.shadow.camera.right=54;sun.shadow.camera.top=54;sun.shadow.camera.bottom=-54;
-  sun.shadow.camera.far=178;sun.shadow.normalBias=.058;sun.shadow.bias=-.00016;sun.shadow.radius=2.6;
+  sun.shadow.camera.far=178;sun.shadow.normalBias=.058;sun.shadow.bias=-.00016;sun.shadow.radius=1.4;
   scene.add(sun,sun.target);
   scene.userData.sun=sun;
   scene.userData.sunOffset=sunOffset;
   if(lightweight){
-    textureLoader.load('assets/3d/coastal-evening.jpg',jpg=>{
+    textureLoader.load('assets/3d/miami-sky.jpg',jpg=>{
       jpg.mapping=T.EquirectangularReflectionMapping;
       jpg.colorSpace=T.SRGBColorSpace;
       scene.background=jpg;scene.backgroundRotation.y=1.25;
     });
-  }else new RGBELoader().load('assets/3d/coastal-evening.hdr',hdr=>{
+  }else new RGBELoader().load('assets/3d/miami-sky.hdr',hdr=>{
     hdr.mapping=T.EquirectangularReflectionMapping;
-    scene.background=hdr;scene.backgroundIntensity=.72;scene.backgroundBlurriness=.017;scene.backgroundRotation.y=1.25;
+    scene.background=hdr;scene.backgroundIntensity=.95;scene.backgroundBlurriness=0;scene.backgroundRotation.y=1.25;
     const pmrem=new T.PMREMGenerator(renderer);
     scene.environment=pmrem.fromEquirectangular(hdr).texture;
-    scene.environmentIntensity=.57;
+    scene.environmentIntensity=.75;
     scene.environmentRotation.y=1.25;
     pmrem.dispose();
   },undefined,()=>{});
