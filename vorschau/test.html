@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Neonküste · Missionen testen</title>
+<style>
+  body{margin:0;min-height:100vh;display:grid;place-items:center;background:#1b2027;color:#f3ead0;font:16px/1.4 system-ui,sans-serif}
+  main{max-width:420px;padding:24px}
+  h1{font-size:24px;margin:0 0 6px}
+  p{color:#b9b3a3;margin:0 0 18px}
+  button{display:block;width:100%;margin:8px 0;padding:14px;border:0;border-radius:10px;background:#ffcf86;color:#1b2027;font-weight:700;font-size:16px;cursor:pointer;text-align:left}
+  button small{display:block;font-weight:400;opacity:.75}
+  a{color:#ffcf86}
+</style>
+</head>
+<body>
+<main>
+  <h1>Missionen testen</h1>
+  <p>Veras erste Mission gilt als erledigt. Wähle, mit welchem Auftrag du startest. Danach gehst du ins Hotel Maré zu Vera und nimmst den Auftrag an. Achtung: Dein bisheriger Spielstand in der Vorschau wird überschrieben.</p>
+  <button data-job="0">1 · Frische Ware<small>Kiste von den Kunsthallen zur Plaza del Sol</small></button>
+  <button data-job="1">2 · Das Gemälde<small>Galerie Nord → Villa Montaña</small></button>
+  <button data-job="2">3 · Testfahrt<small>Kontrollpunkte mit dem Auto</small></button>
+  <button data-job="3">4 · Heisse Ware<small>Koffer am Strand, Polizei abhängen</small></button>
+  <p style="margin-top:18px"><a href="./">Normal spielen (ohne Änderung)</a></p>
+</main>
+<script>
+  for(const button of document.querySelectorAll('button[data-job]'))button.addEventListener('click',()=>{
+    const key='neonkueste-3d-save';
+    let save={};
+    try{save=JSON.parse(localStorage.getItem(key))||{};}catch{}
+    Object.assign(save,{mission:'done',job:Number(button.dataset.job),jobStep:-1,region:'coast',jailed:false});
+    localStorage.setItem(key,JSON.stringify(save));
+    location.href='./';
+  });
+</script>
+</body>
+</html>
