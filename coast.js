@@ -300,15 +300,16 @@ function updateWeapon(){
   const boating=player.mode==='boat';
   const flying=player.mode==='plane',rotor=player.mode==='heli';
   $('weapon-name').textContent=flying?player.plane.name:boating?player.boat.name:rotor?player.heli.label:game.prison?'Zelle 07':weapon.name;
-  $('weapon-slots').hidden=boating||flying||rotor||Boolean(game.prison);
+  $('weapon-slots').hidden=flying||rotor||Boolean(game.prison);
   $('altitude-controls').hidden=!(flying||rotor);
   $('touch-combat').hidden=Boolean(game.prison);
   $('touch-melee').hidden=flying||rotor;
   $('touch-drop').hidden=!flying;
   $('reticle').hidden=Boolean(game.prison);
-  $('flight-payload').hidden=!(flying||rotor);
+  const ridingGun=(player.mode==='car'||boating)&&selected>=0&&!weapon.explosive;
+  $('flight-payload').hidden=!(flying||rotor||ridingGun);
   $('flight-payload').textContent=flying?`F · Raketen ${player.plane.rockets}    B · Bomben ${player.plane.bombs}`:
-    rotor?`F · ${player.heli.military?'MG':'Schüsse'} ${player.heli.rounds}`:'';
+    rotor?`F · ${player.heli.military?'MG':'Schüsse'} ${player.heli.rounds}`:ridingGun&&stock?`F · ${weapon.name} ${stock.rounds} / ${stock.stock}`:'';
   const driving=player.mode==='car'||player.mode==='boat';
   const craft=player.mode==='boat'?player.boat:player.car;
   $('weapon-kind').textContent=boating?(craft.kind==='jetski'?'JETSKI':'SPORTBOOT'):driving?craft.name.toUpperCase():
@@ -1578,12 +1579,23 @@ function attack(forceFist=false,actor=lead){
     if(!forceFist)fireAircraft(false,actor);
     return;
   }
-  if(player.mode!=='foot')return;
+  const riding=player.mode==='car'||player.mode==='boat';
+  if(player.mode!=='foot'&&!riding)return;
+  if(riding){
+    // Aus dem Fahrzeug: nur Schusswaffen, gezielt wird mit der Kamera (Maus ziehen bzw. Q/C)
+    if(forceFist)return;
+    const gun=theme.guns[inventory.weapon];
+    if(!gun||gun.explosive){
+      if(time-(inventory.rideHint||-9)>3){inventory.rideHint=time;message('Wähle eine Schusswaffe (1–9), um aus dem Fahrzeug zu schiessen.');}
+      return;
+    }
+  }
   if(forceFist&&inventory.weapon!==-1)select(-1,actor);
   const index=inventory.weapon;
   const weapon=theme.guns[index]||theme.fist,supply=inventory.ammo[index];
   if(time-inventory.lastAttack<weapon.gap||inventory.reloadUntil>0)return;
-  player.angle=view.angle;
+  if(!riding)player.angle=view.angle;
+  const aim=riding?view.angle:player.angle;
   if(index<0){
     inventory.lastAttack=time;
     player.attack=.32;
@@ -1602,10 +1614,11 @@ function attack(forceFist=false,actor=lead){
   player.shoot=.125;
   reticle.classList.add('firing');
   const target=aimTarget(weapon.range,false,actor);
-  const y=worldHeight(player.x,player.z)+1.31;
-  const from=new T.Vector3(player.x+Math.cos(player.angle)*.25,y,player.z+Math.sin(player.angle)*.18);
+  const y=(player.mode==='boat'?0:worldHeight(player.x,player.z))+(riding?1.42:1.31);
+  const side=riding?.9:.25;
+  const from=new T.Vector3(player.x+Math.sin(aim)*(riding?1.2:0)+Math.cos(aim)*side,y,player.z-Math.cos(aim)*(riding?1.2:0)+Math.sin(aim)*(riding?side:.18));
   const to=target?new T.Vector3(target.x,worldHeight(target.x,target.z)+1.13,target.z):
-    new T.Vector3(player.x+Math.sin(player.angle)*22,y+Math.sin(view.pitch)*13,player.z-Math.cos(player.angle)*22);
+    new T.Vector3(player.x+Math.sin(aim)*22,y+Math.sin(view.pitch)*13,player.z-Math.cos(aim)*22);
   streak(from,to,index===4?0xe7b9fc:0xffcd97);
   if(target)hurt(target,weapon.force,actor);
   if(!target||!target.dead)raiseWanted(Math.max(1,game.wanted),actor);
@@ -1613,7 +1626,7 @@ function attack(forceFist=false,actor=lead){
 }
 function reload(actor=lead){
   const {player,inventory}=actor;
-  if(game.jailed||player.mode!=='foot')return;
+  if(game.jailed||!['foot','car','boat'].includes(player.mode))return;
   const supply=inventory.ammo[inventory.weapon],weapon=theme.guns[inventory.weapon];
   if(!supply||!supply.stock||supply.rounds===weapon.max||inventory.reloadUntil>0)return;
   inventory.reloadUntil=time+1;
