@@ -901,8 +901,8 @@ function village(parent,id){
 // Landschaft mit Hügeln, Wald und Strand statt auf einer Platte im Meer.
 // ---------------------------------------------------------------------------
 export const districtLand=[
-  {x:-146,z:20,w:88,d:250},   // Las Colinas: x -190..-102, z -105..145
-  {x:-151,z:-141,w:78,d:82},  // Kunsthallen: x -190..-112, z -182..-100
+  {x:-145,z:20,w:90,d:250},   // Las Colinas: x -190..-100, z -105..145 (überlappt Innenstadt)
+  {x:-149,z:-141,w:82,d:82},  // Kunsthallen: x -190..-108, z -182..-100 (überlappt Flughafen)
   {x:-65,z:180,w:190,d:70},   // Barrio Sol: x -160..30, z 145..215
   {x:70,z:167,w:84,d:40},     // Sonnenstrand: x 28..112, z 147..187
 ];
