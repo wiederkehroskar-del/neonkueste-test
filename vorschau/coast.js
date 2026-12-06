@@ -205,6 +205,8 @@ const effectGeo=new T.SphereGeometry(.04,5,4);
 const splatGeo=new T.CircleGeometry(1,16);splatGeo.rotateX(-Math.PI/2);
 const bloodMat=new T.MeshStandardMaterial({color:0x4a0509,roughness:.5,metalness:0,envMapIntensity:.25,transparent:true,opacity:.92,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2});
 const groundAt=(x,z)=>game.interior?0:worldHeight(x,z);
+// Autos sinken auf Trottoirs leicht ein; auf Hügeln stehen sie auf dem Gelände.
+const carY=(x,z,sink)=>{const y=worldHeight(x,z);return y<=.16?y*sink:y-.16*(1-sink);};
 function bloodSplat(x,z,size,pool=false){
   const mesh=new T.Mesh(splatGeo,bloodMat);
   mesh.position.set(x,groundAt(x,z)+(pool?.035:.03+Math.random()*.004),z);
@@ -1694,7 +1696,7 @@ function advanceCruisers(dt){
       if(nearest(car,next)<1.02)car.path.shift();
       for(const wheel of car.model.wheels)wheel.rotation.x+=step*2;
     }
-    car.model.root.position.set(car.x,worldHeight(car.x,car.z)*.55,car.z);
+    car.model.root.position.set(car.x,carY(car.x,car.z,.55),car.z);
     car.model.root.rotation.y=-car.a;
     for(const [i,light] of car.model.lights.entries())light.visible=Math.floor(time*7+i)%2===0;
     if(d<5.2&&Math.abs(player.speed)<1.25&&player.mode!=='heli'&&time-game.crimeAt>3.1&&!armedFighter(target))drain+=dt*.58;
@@ -2009,9 +2011,11 @@ function movePlayer(dt,actor=lead){
     if(!pointerActive&&!orbit && (Math.abs(player.speed)>.8||steer))view.angle=turn(view.angle,player.angle,ease(4.2,dt));
     const car=player.car;
     car.x=player.x;car.z=player.z;car.a=player.angle;car.speed=player.speed;
-    car.model.root.position.set(car.x,worldHeight(car.x,car.z)*.58,car.z);
+    car.model.root.position.set(car.x,carY(car.x,car.z,.58),car.z);
     car.model.root.rotation.y=-car.a;
     car.model.body.rotation.z=clamp((player.angle-angleBefore)*-player.speed*.024,-.08,.08);
+    const ahead=worldHeight(car.x+Math.sin(car.a)*1.6,car.z-Math.cos(car.a)*1.6),behind=worldHeight(car.x-Math.sin(car.a)*1.6,car.z+Math.cos(car.a)*1.6);
+    car.model.body.rotation.x=clamp(Math.atan2(ahead-behind,3.2),-.45,.45);
     for(const wheel of car.model.wheels)wheel.rotation.x+=player.speed*dt*2;
   }else if(player.mode==='boat'){
     driveCraft(dt,thrust,steer,fast,auto,actor);
@@ -2084,7 +2088,7 @@ function tickTraffic(dt){
     car.z-=Math.cos(car.a)*car.speed*dt;
     if(car.axis==='z'&&Math.abs(car.z)>102)car.z=-Math.sign(car.z)*103;
     if(car.axis==='x'&&Math.abs(car.x)>96)car.x=-Math.sign(car.x)*96;
-    car.model.root.position.set(car.x,worldHeight(car.x,car.z)*.51,car.z);
+    car.model.root.position.set(car.x,carY(car.x,car.z,.51),car.z);
     for(const wheel of car.model.wheels)wheel.rotation.x+=car.speed*dt*2;
   }
 }

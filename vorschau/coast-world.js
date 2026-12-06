@@ -857,6 +857,7 @@ function skyline(parent){
     const front=facadeWall(root,w,h,Math.max(2,Math.round(h/5)),color,i);
     front.position.z=d/2+.025;
     box(root,material(color),0,h/2,0,w,h,d,false);
+    colliders.push({x,z,w,d,h,far:true});
     if(i%4===0)box(root,concrete,0,h+.6,0,w*.71,1.2,d*.58,false);
   }
 }
@@ -915,6 +916,22 @@ export const lifeguardTower={x:86,z:176,label:'Rettungsturm 2',icon:'pin'};
 const floorRects=[[-104,31.5,-109,149],[45.5,71.7,-109,149],[-109,21,-245,-99],[-155,-85,-269,-181]];
 const flatRects=[[-200,-100,-188,150],[-168,30,143,222],[-205,21,-372,-96],...floorRects];
 const pond={x:-122,z:11,w:18,d:11};
+let hills=null;
+// Höhe des Geländes an einer Stelle (wie das Netz, bilinear zwischen den Rasterpunkten)
+function hillHeight(x,z){
+  if(!hills||x<=hills.x0||x>=hills.x1||z<=hills.z0||z>=hills.z1)return null;
+  const gx=(x-hills.x0)/hills.step,gz=(z-hills.z0)/hills.step;
+  const ix=Math.floor(gx),iz=Math.floor(gz),fx=gx-ix,fz=gz-iz,c=hills.cols,h=hills.heights,i=iz*c+ix;
+  return (h[i]*(1-fx)+h[i+1]*fx)*(1-fz)+(h[i+c]*(1-fx)+h[i+c+1]*fx)*fz;
+}
+function onHills(x,z,r){
+  const y=hillHeight(x,z);
+  if(y===null||y<-.12||x<hills.x0+8||z<hills.z0+8||z>hills.z1-8)return false;
+  const slope=Math.hypot(hillHeight(x+1.5,z)-hillHeight(x-1.5,z),hillHeight(x,z+1.5)-hillHeight(x,z-1.5))/3;
+  if(slope>.85)return false;
+  const cell=hills.trees.get(`${Math.floor(x/8)}:${Math.floor(z/8)}`);
+  return !cell?.some(([tx,tz,radius])=>Math.hypot(x-tx,z-tz)<radius+r);
+}
 const rectGap=(x,z,[x0,x1,z0,z1])=>Math.hypot(Math.max(x0-x,0,x-x1),Math.max(z0-z,0,z-z1));
 function hash2(x,z){
   const s=Math.sin(x*127.1+z*311.7)*43758.5453;
@@ -938,12 +955,18 @@ function terrainHeight(x,z){
   return -.09+hills*(1-shore)-1.4*shore*Math.min(1,gap/14);
 }
 function terrain(parent){
-  const x0=-580,x1=30,z0=-580,z1=440,step=4;
+  const x0=-582,x1=30,z0=-580,z1=440,step=4; // Ausdehnung muss durch step teilbar sein
   const geometry=new T.PlaneGeometry(x1-x0,z1-z0,(x1-x0)/step,(z1-z0)/step);
   geometry.rotateX(-Math.PI/2);
   geometry.translate((x0+x1)/2,0,(z0+z1)/2);
   const position=geometry.attributes.position;
-  for(let i=0;i<position.count;i++)position.setY(i,terrainHeight(position.getX(i),position.getZ(i)));
+  const cols=(x1-x0)/step+1,heights=new Float32Array(position.count);
+  for(let i=0;i<position.count;i++){
+    const y=terrainHeight(position.getX(i),position.getZ(i));
+    position.setY(i,y);
+    heights[Math.round((position.getZ(i)-z0)/step)*cols+Math.round((position.getX(i)-x0)/step)]=y;
+  }
+  hills={x0,z0,x1,z1,step,cols,heights,trees:new Map()};
   geometry.computeVertexNormals();
   const normal=geometry.attributes.normal,tint=new Float32Array(position.count*3);
   const flat=new T.Color(0x9b997d),meadow=new T.Color(0x8d9a62),woods=new T.Color(0x67784a),rock=new T.Color(0x9c958a),sand=new T.Color(0xd8c79f);
@@ -1007,7 +1030,11 @@ function forest(parent){
     const density=fbm(px*1.7,pz*1.7);
     if(density<.42+Math.min(.25,gap/900)||random()>.75)continue;
     const kind=gap<26&&random()<.5?'palm':y>34?'pine':density>.62?'broad':random()<.5?'olive':'broad';
-    spots.get(kind).push([px,y-.15,pz,.75+random()*.7,random()*6.3]);
+    const scale=.75+random()*.7;
+    spots.get(kind).push([px,y-.15,pz,scale,random()*6.3]);
+    const key=`${Math.floor(px/8)}:${Math.floor(pz/8)}`;
+    if(!hills.trees.has(key))hills.trees.set(key,[]);
+    hills.trees.get(key).push([px,pz,(kind==='pine'?.24:.28)*scale+.05]);
   }
   const matrix=new T.Matrix4(),q=new T.Quaternion(),up=new T.Vector3(0,1,0);
   for(const {kind,geometry} of treeKinds){
@@ -1172,7 +1199,7 @@ function buildDistricts(parent){
 
 export function newWorld(scene,id){
   const root=group(scene);
-  colliders.length=0;surfaces.length=0;waterMats.length=0;
+  colliders.length=0;surfaces.length=0;waterMats.length=0;hills=null;
   if(id==='coast')coastal(root);else village(root,id);
   if(simpleLighting)bakedShadows(root);
   batchTown(root);
@@ -1219,7 +1246,8 @@ function batchTown(root){
 export function worldHeight(x,z){
   let y=0;
   for(const p of surfaces)if(Math.abs(x-p.x)<p.w/2&&Math.abs(z-p.z)<p.d/2)y=Math.max(y,p.y);
-  return y;
+  const ground=hillHeight(x,z);
+  return ground!==null&&ground>y?ground:y;
 }
 export function canMove(id,x,z,r=.4){
   if(id==='coast'){
@@ -1227,7 +1255,7 @@ export function canMove(id,x,z,r=.4){
     const onQuay=x>70.5&&x<81.25&&Math.abs(z-130)<9.15;
     const inTown=z>-103&&z<148&&x>-101&&x<71.45&&
       (x<=30.05||x>=45.75||bridgePositions.some(bridgeZ=>Math.abs(z-bridgeZ)<8.4));
-    if(!(inTown||districtLand.some(rect=>covers(rect,x,z))||onDock||onQuay||onIsland(x,z)||covers(airfieldBounds,x,z,-.12)||covers(baseBounds,x,z,-.12)))return false;
+    if(!(inTown||districtLand.some(rect=>covers(rect,x,z))||onHills(x,z,r)||onDock||onQuay||onIsland(x,z)||covers(airfieldBounds,x,z,-.12)||covers(baseBounds,x,z,-.12)))return false;
   }else if(x<-73||x>57.5||z<-103||z>98)return false;
   return !colliders.some(p=>Math.abs(x-p.x)<p.w/2+r&&Math.abs(z-p.z)<p.d/2+r);
 }
