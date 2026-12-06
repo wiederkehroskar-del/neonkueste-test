@@ -1037,15 +1037,22 @@ function forest(parent){
     if(!hills.trees.has(key))hills.trees.set(key,[]);
     hills.trees.get(key).push([px,pz,(kind==='pine'?.24:.28)*scale+.05]);
   }
+  // Sparsam: Wald in Kacheln aufteilen (nur sichtbare werden gezeichnet), keine Baumschatten
   const matrix=new T.Matrix4(),q=new T.Quaternion(),up=new T.Vector3(0,1,0);
   for(const {kind,geometry} of treeKinds){
-    const list=spots.get(kind);
-    if(!list.length)continue;
-    const trees=new T.InstancedMesh(geometry,palmMaterial,list.length);
-    list.forEach(([x,y,z,s,a],i)=>trees.setMatrixAt(i,matrix.compose(new T.Vector3(x,y,z),q.setFromAxisAngle(up,a),new T.Vector3(s,s,s))));
-    trees.castShadow=true;trees.receiveShadow=true;
-    trees.computeBoundingSphere();
-    parent.add(trees);
+    const tiles=new Map();
+    for(const tree of spots.get(kind)){
+      const key=`${Math.floor(tree[0]/120)}:${Math.floor(tree[2]/120)}`;
+      if(!tiles.has(key))tiles.set(key,[]);
+      tiles.get(key).push(tree);
+    }
+    for(const list of tiles.values()){
+      const trees=new T.InstancedMesh(geometry,palmMaterial,list.length);
+      list.forEach(([x,y,z,s,a],i)=>trees.setMatrixAt(i,matrix.compose(new T.Vector3(x,y,z),q.setFromAxisAngle(up,a),new T.Vector3(s,s,s))));
+      trees.receiveShadow=true;
+      trees.computeBoundingSphere();
+      parent.add(trees);
+    }
   }
 }
 function districtRoad(parent,axis,at,start,end,width,cross){
