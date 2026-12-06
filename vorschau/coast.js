@@ -899,7 +899,7 @@ function makeNpc(x,z,options={}){
   model.root.position.set(x,worldHeight(x,z),z);
   const talk=options.voice?{id:`talk-${options.voice}-${options.i}`,type:'talk',x,z,line:options.voice,label:dialogue[options.voice].speaker,icon:'talk'}:null;
   return {x,z,baseX:x,baseZ:z,angle:options.a||0,model,talk,health:security?94:police?58:64,dead:false,police,security,weapon,
-    pace:police?3.9:1.15,phase:(options.i||0)*1.71,lastShot:time+1,shoot:0,route:[],plan:0,deadAt:0};
+    pace:police?3.9:1.15,span:options.span||1,phase:(options.i||0)*1.71,lastShot:time+1,shoot:0,route:[],plan:0,deadAt:0};
 }
 function clearEffects(){
   for(const effect of game.effects){
@@ -964,6 +964,10 @@ function makeZone(id,carData=null,driver=lead){
     const people=[[-9,6,'ocean'],[-10,-10,'neighbor'],[9.2,-12],[-8.4,34,'ocean'],[9.4,28,'neighbor'],[9.5,-35],[-10,-49],[10,-71],
       [63,-13,'port'],[64,43,'port'],[-30,13,'village'],[68.1,55.3,'marina'],[67.2,103,'patrol'],[59.8,130,'port'],[136.8,43,'island']];
     game.civilians=people.map(([x,z,voice],i)=>makeNpc(x,z,{i,voice,a:i%2?0:Math.PI}));
+    const strollers=[[-140.8,-82,4],[-159.2,-28,4],[-140.8,8,3],[-159.2,58,4],[-140.8,118,4],[-159.2,150,3],
+      [-140.8,-126,3],[-159.2,-150,3],[-146,-176,1.5],[-100,166,1.5],[-89,173,1.5],[-95,158,1.5],[-117,180.8,1],[-57,180.8,1],
+      [-24,199.2,1],[60,170,2],[76,161,2],[95,168,2],[40,156,1.5],[9.2,160,3],[-30.4,130,3]];
+    game.civilians.push(...strollers.map(([x,z,span],i)=>makeNpc(x,z,{i:i+people.length,span,a:i%2?0:Math.PI})));
     game.crafts=craftSpawns.map(data=>spawnCraft(data));
     const station=moorings.find(berth=>berth.id==='police-jetty-n');
     game.patrol={x:station.x,z:station.z,angle:station.angle,speed:0,home:station,route:[],plan:0,chasing:false,
@@ -1874,7 +1878,7 @@ function advanceNPC(dt){
       if(d<3.4 && Math.abs(player.speed)<1.45 && player.mode!=='heli' && time-game.crimeAt>2.7 && !armedFighter(target))drain+=dt;
     }else{
       const offset=Math.sin(time*.25+npc.phase);
-      const target={x:npc.baseX+Math.sin(npc.phase)*1.7*offset,z:npc.baseZ+Math.cos(npc.phase)*3.1*offset};
+      const target={x:npc.baseX+Math.sin(npc.phase)*1.7*offset*Math.min(npc.span,1.5),z:npc.baseZ+Math.cos(npc.phase)*3.1*offset*npc.span};
       const angle=Math.atan2(target.x-npc.x,npc.z-target.z);
       if(nearest(npc,target)>.25){
         moving=npc.pace;

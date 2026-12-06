@@ -17,9 +17,9 @@ export const cars = [
 ];
 export const garage={type:'garage',x:12.8,z:15,label:'Garage',icon:'garage'};
 function business(id,label,kind,pay,x,z,w,d,h,color,face=x>0?'w':'e'){
-  const direction=face==='w'?-1:1;
+  const direction=face==='w'||face==='n'?-1:1,ns=face==='n'||face==='s';
   return {id,label,kind,pay,type:'shop',icon:kind==='bank'?'bank':kind==='lotto'?'ticket':'shop',
-    x:x+direction*(w/2+.78),z,angle:direction*Math.PI/2,
+    x:ns?x:x+direction*(w/2+.78),z:ns?z+direction*(d/2+.78):z,angle:ns?(direction>0?Math.PI:0):direction*Math.PI/2,
     building:{x,z,w,d,h,color,store:label.toUpperCase(),front:face,entrance:true,feature:kind,seed:Math.abs(z)+47}};
 }
 export const shops=[
@@ -41,6 +41,12 @@ export const shops=[
   business('banco-sol','Banco Sol','bank',24000,-19.5,172,15,12,10,0xf1d3a6),
   business('sol-lotto','Sol Lotto','lotto',350,18,172,10,10,6,0xf4d35e),
   business('sandbank','Sandbank Surf','surf',820,50,166,8,7,4.5,0x7fc8c0),
+  business('galerie','Galerie Nord','gallery',1800,-131,-158,20,18,15,0xc9a58c,'w'),
+  business('montana','Villa Montaña','art',1200,-170,131,16,14,24,0xf6efe3,'e'),
+  business('cafe-luna','Café Luna','cafe',380,-119.5,172,11.5,11,12,0xf2a65a,'s'),
+  business('farmacia','Farmacia Sol','pharmacy',520,-64.5,172,11.5,11,15,0x9bc1e5,'s'),
+  business('panaderia','Panadería Rosa','bakery',310,-94.5,207,11.5,11,11,0xe58f9e,'n'),
+  business('barberia','Barbería Neón','barber',290,-69.5,207,11.5,11,17,0xb8e0a6,'n'),
 ];
 export const hotel={id:'mare',type:'hotel',x:-11.05,z:16,angle:Math.PI/2,label:'Hotel Maré',icon:'house'};
 export const gate={type:'travel',x:0,z:82,label:'Küstenstrasse',icon:'signpost'};
@@ -422,7 +428,8 @@ function building(parent,{x,z,w=14,d=14,h=11,color=0xe1cbb5,seed=10,store,front=
   return root;
 }
 function decorateBusiness(front,kind,length,color){
-  const accent=material({bank:0xaf9b73,lotto:0xd2914f,jewelry:0x8d706a,music:0x597b84,electronics:0x536d87,surf:0x66988a}[kind],.49,.27);
+  const accent=material({bank:0xaf9b73,lotto:0xd2914f,jewelry:0x8d706a,music:0x597b84,electronics:0x536d87,surf:0x66988a,
+    gallery:0x7b5ea7,art:0x8a6f9e,cafe:0x9c5b3f,pharmacy:0x3f8f6b,bakery:0xc58b4a,barber:0x3d5f8f}[kind]??0x6f7f86,.49,.27);
   const stone=material(new T.Color(color).lerp(new T.Color(0xeee7d6),.6),.71);
   box(front,accent,0,3.35,.31,length-.28,.16,.55);
   box(front,stone,0,.082,.36,kind==='bank'?5.7:3.3,.161,.723);
@@ -903,7 +910,7 @@ export const districtRoads=[];
 export const galleryDoor={x:-141.8,z:-158,label:'Galerie Nord',icon:'pin'};
 export const warehouseDock={x:-160.6,z:-115,label:'Lagerhalle 3',icon:'package'};
 export const plazaMarket={x:-95,z:170,label:'Plaza del Sol',icon:'shop'};
-export const villaMontana={x:-161.4,z:130,label:'Villa Montaña',icon:'house'};
+export const villaMontana={x:-161.2,z:130,label:'Villa Montaña',icon:'house'};
 export const lifeguardTower={x:86,z:176,label:'Rettungsturm 2',icon:'pin'};
 const floorRects=[[-104,31.5,-109,149],[45.5,71.7,-109,149],[-109,21,-245,-99],[-155,-85,-269,-181]];
 const flatRects=[[-200,-100,-188,150],[-168,30,143,222],[-205,21,-372,-96],...floorRects];
@@ -1022,52 +1029,23 @@ function hedge(parent,x,z,w,d){
   box(parent,material(0x56704a,.97),x,.55,z,w,1.1,d);
   colliders.push({x,z,w,d,h:1.1});
 }
-function villa(parent,x,z,seed,front,{w=12,d=11,h=6,color,store=''}={}){
+function villa(parent,x,z,seed,front,{w=12,d=11,color,store=''}={}){
   const random=rng(seed);
-  const palette=[0xf4e1c9,0xe9c9b3,0xd6e4dc,0xf1d6a8,0xe5d0d8,0xcfe0e8];
-  building(parent,{x,z,w,d,h,color:color??palette[seed%palette.length],seed,front,roofed:true,store});
+  const h=[8,11,15,19,24,29][Math.floor(random()*6)]+random()*3;
+  w=11.2+random()*4;d=10.5+random()*3.5;
+  building(parent,{x,z,w,d,h,color:color??streetColors[seed%streetColors.length],seed,front,brick:seed%5===0,store});
   const side=front==='e'?-1:1;
   const pool=group(parent,x+side*(w/2+5.2),.0,z+(random()-.5)*3);
   box(pool,material(0xe6dccb,.7),0,.08,0,5.6,.16,8.4,false);
   box(pool,material(0x4fb7c4,.12,.2),0,.12,0,4.6,.1,7.4,false);
   colliders.push({x:pool.position.x,z:pool.position.z,w:5.6,d:8.4,h:.2});
   for(const dz of [-1,1])palm(parent,x+side*(w/2+9.4),z+dz*(d/2+1),.8+random()*.35,seed+dz);
-  hedge(parent,x+side*(w/2+12.2),z,1.1,d+6);
   for(const dz of [-1,1])if(addStreetModel(parent,random()<.5?'shrub':'shrub2',x-side*(w/2+1.3),0,z+dz*(d/2-1.4),1+random()*.4,seed*dz))
     contactShadow(parent,x-side*(w/2+1.3),.02,z+dz*(d/2-1.4),1.4,1.4);
-}
-function muralTexture(seed){
-  const random=rng(seed),c=document.createElement('canvas');c.width=512;c.height=256;
-  const ctx=c.getContext('2d');
-  const colors=['#ff6f91','#ffc75f','#00c9a7','#845ec2','#4d8076','#f9f871','#ff9671','#2c73d2'];
-  const pick=()=>colors[Math.floor(random()*colors.length)];
-  const sky=ctx.createLinearGradient(0,0,512,256);sky.addColorStop(0,pick());sky.addColorStop(1,pick());
-  ctx.fillStyle=sky;ctx.fillRect(0,0,512,256);
-  for(let i=0;i<5;i++){
-    ctx.fillStyle=pick();ctx.beginPath();
-    ctx.arc(random()*512,random()*256,30+random()*90,0,Math.PI*2);ctx.fill();
-  }
-  ctx.lineWidth=14;
-  for(let i=0;i<4;i++){
-    ctx.strokeStyle=pick();ctx.beginPath();
-    const y=random()*256;ctx.moveTo(0,y);
-    for(let x=0;x<=512;x+=32)ctx.lineTo(x,y+Math.sin(x/40+i)*26);
-    ctx.stroke();
-  }
-  ctx.fillStyle='rgba(20,20,40,.85)';
-  for(let i=0;i<3;i++){
-    const x=60+random()*390,s=30+random()*40;
-    ctx.beginPath();ctx.moveTo(x,256);ctx.lineTo(x+s*.5,256-s*2.4);ctx.lineTo(x+s,256);ctx.fill();
-  }
-  const map=new T.CanvasTexture(c);map.colorSpace=T.SRGBColorSpace;map.anisotropy=8;
-  return map;
 }
 function warehouse(parent,x,z,w,d,h,seed,front,store=''){
   building(parent,{x,z,w,d,h,color:[0xb9806a,0x9d6b5c,0xc09276][seed%3],seed,front,brick:true,store});
   const side=front==='w'?-1:1;
-  const mural=new T.Mesh(new T.PlaneGeometry(d*.62,h*.55),new T.MeshStandardMaterial({map:muralTexture(seed),roughness:.9}));
-  mural.position.set(x+side*(w/2+.06),h*.52,z+d*.12);mural.rotation.y=side*Math.PI/2;
-  parent.add(mural);
   const door=group(parent,x+side*(w/2+.1),0,z-d*.3,side*Math.PI/2);
   box(door,material(0x4b5257,.6,.3),0,1.9,0,4.6,3.8,.12);
   for(let y=.3;y<3.7;y+=.32)box(door,material(0x666e72,.5,.35),0,y,.08,4.5,.06,.04,false);
@@ -1121,7 +1099,7 @@ function beach(parent){
     position.setY(i,.04-t*.75-Math.max(0,t-1)*.8+Math.max(0,(30-x)/6)*.2);
   }
   geometry.computeVertexNormals();
-  const sand=painted(0xf0dcae,'stucco',(x1-x0)/7,(z1-z0)/7,.97);
+  const sand=painted(0xfff4e0,'sand',(x1-x0)/6,(z1-z0)/6,.97);
   const mesh=new T.Mesh(geometry,sand);mesh.receiveShadow=true;parent.add(mesh);
   water(parent,180,236,300,160);
   box(parent,concrete,37.9,-.1,147.4,16.6,.6,1.2);
@@ -1151,7 +1129,6 @@ function buildDistricts(parent){
   // Las Colinas: Villen am Hang, Westpark mit Teich
   const lots=[[-92,'w'],[-73,'w'],[-36.5,'e'],[-2,'e'],[22,'e'],[60.5,'w'],[60.5,'e'],[96,'w'],[96,'e'],[114,'w'],[114,'e'],[150,'w'],[150,'e'],[-92,'e'],[-73,'e']];
   lots.forEach(([z,front],i)=>villa(parent,front==='w'?-131:-169,z,i*7+3,front));
-  villa(parent,-170,131,77,'e',{w:16,d:14,h:8.5,color:0xf6efe3,store:'VILLA MONTAÑA'});
   const park=group(parent,-122,0,11);
   for(const [x,z,s] of [[-14,-17,1.1],[13,-16,1],[-15,18,1.2],[14,17,.9],[0,-19,1.05]])palm(park,x,z,s,x*z);
   for(const [x,z] of [[-9,-10],[9,10],[-12,8],[10,-11]])if(addStreetModel(park,'bench',x,0,z,1,Math.atan2(x,z)+Math.PI))contactShadow(park,x,.02,z,1.2,2);
@@ -1162,10 +1139,9 @@ function buildDistricts(parent){
   sign(parent,'WESTPARK',-137.5,2,11,4,.8,Math.PI/2,{ink:'#f3ead0',bg:'#3f5a44',size:52});
   for(const x of [-137.5])for(const dz of [-1.9,1.9])tube(parent,rail,x,1,11+dz,.06,2,.06);
   // Kunsthallen: Lagerhallen mit Wandbildern
-  warehouse(parent,-131,-115,22,18,9,1,'w');
-  warehouse(parent,-131,-158,20,18,8.5,4,'w','GALERIE NORD');
-  warehouse(parent,-171,-115,20,17,10,5,'e','LAGER 3');
-  warehouse(parent,-171,-162,22,20,9,6,'e');
+  warehouse(parent,-131,-115,22,18,16,1,'w');
+  warehouse(parent,-171,-115,20,17,13,5,'e','LAGER 3');
+  warehouse(parent,-171,-162,22,20,19,6,'e');
   const plaza=group(parent,-150,0,-178);
   photoFloor(plaza,'pavement',0xc9b69e,0,0,26,8,6,.85,.03);
   for(let i=0;i<3;i++){
@@ -1175,10 +1151,10 @@ function buildDistricts(parent){
   colliders.push({x:-150,z:-178,w:9,d:2,h:4});
   // Barrio Sol: bunte Häuserzeilen, Plaza del Sol mit Markt
   const sol=[0xf2a65a,0x7fc8c0,0xf4d35e,0xe58f9e,0x9bc1e5,0xb8e0a6,0xf6bd9c];
+  const shopsAt=new Set(['-119.5:172','-64.5:172','-94.5:207','-69.5:207']);
   const row=(from,to,z,front,seed)=>{
     for(let x=from,i=0;x<to;x+=12.5,i++){
-      building(parent,{x,z,w:11.5,d:11,h:6.5+((i+seed)%3)*1.6,color:sol[(i+seed)%sol.length],seed:seed+i,front,roofed:(i+seed)%3===0,
-        store:i%4===1?['CAFÉ LUNA','PANADERÍA','BARBERÍA','FARMACIA'][(i+seed)%4]:''});
+      if(!shopsAt.has(`${x}:${z}`))building(parent,{x,z,w:11+((i+seed)%3)*.5,d:10.5+((i*5+seed)%3)*.5,h:[8,22,13,27,10,18,31][(i*3+seed)%7],color:sol[(i+seed)%sol.length],seed:seed+i,front,brick:(i+seed)%6===0});
       const awning=box(parent,material(sol[(i+seed+3)%sol.length],.8),x,3.3,z+(front==='s'?6.4:-6.4),7,.12,1.8);
       awning.rotation.x=front==='s'?.25:-.25;
     }
