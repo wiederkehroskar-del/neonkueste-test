@@ -174,6 +174,22 @@ function toggleCoop(){
   syncMarkers();resize();focusStage();
 }
 const effectGeo=new T.SphereGeometry(.04,5,4);
+// Blut: Spritzer auf dem Boden und Lachen unter Getroffenen
+const splatGeo=new T.CircleGeometry(1,16);splatGeo.rotateX(-Math.PI/2);
+const bloodMat=new T.MeshStandardMaterial({color:0x4a0509,roughness:.22,metalness:.05,transparent:true,opacity:.92,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2});
+const groundAt=(x,z)=>game.interior?0:worldHeight(x,z);
+function bloodSplat(x,z,size,pool=false){
+  const mesh=new T.Mesh(splatGeo,bloodMat);
+  mesh.position.set(x,groundAt(x,z)+(pool?.035:.03+Math.random()*.004),z);
+  mesh.scale.set(size*(.7+Math.random()*.6),1,size*(.7+Math.random()*.6));
+  mesh.rotation.y=Math.random()*Math.PI;
+  if(pool)mesh.scale.multiplyScalar(.08);
+  mesh.renderOrder=1;
+  (game.interior?.root||world).add(mesh);
+  game.effects.push({mesh,t:pool?75:50,splat:true,grow:pool?size:0});
+  const splats=game.effects.filter(e=>e.splat);
+  if(splats.length>160){const old=splats[0];old.t=0;}
+}
 const projectileGeo=new T.SphereGeometry(1,10,7);
 const armaments={
   pulse:{color:0x9ae3ff,size:.145,speed:34,life:1.15,radius:1.25,damage:29},
@@ -186,7 +202,7 @@ const armaments={
 for(const type of Object.values(armaments))type.material=new T.MeshBasicMaterial({color:type.color});
 const effectColors={
   brick:new T.MeshBasicMaterial({color:0xd5b38b}),
-  red:new T.MeshBasicMaterial({color:0xa94954}),
+  red:new T.MeshBasicMaterial({color:0x7a0a12}),
   light:new T.MeshBasicMaterial({color:0xffd99b}),
   dust:new T.MeshBasicMaterial({color:0xdec0a8}),
 };
@@ -1352,15 +1368,18 @@ function arrest(){
   makeZone('coast');drain=0;
   save();beginPrison();
 }
-function burst(x,y,z,type,count=9){
+function burst(x,y,z,type,count=9,dirX=0,dirZ=0){
   const mat=effectColors[type];
+  const blood=type==='red';
   for(let i=0;i<count;i++){
     const mesh=new T.Mesh(effectGeo,mat);
     mesh.position.set(x,y,z);
     (game.interior?.root||world).add(mesh);
-    const scale=type==='red'?1.4:1;
+    const scale=blood?1.15:1;
     mesh.scale.setScalar(scale*(.55+Math.random()*.84));
-    game.effects.push({mesh,t:.34+Math.random()*.31,velocity:new T.Vector3((Math.random()-.5)*4,Math.random()*2+.4,(Math.random()-.5)*4)});
+    const push=blood?3.2+Math.random()*3:0;
+    game.effects.push({mesh,t:blood?1.4:.34+Math.random()*.31,blood,ground:blood?groundAt(x,z)+.03:0,
+      velocity:new T.Vector3((Math.random()-.5)*(blood?3:4)+dirX*push,Math.random()*(blood?2.6:2)+.4,(Math.random()-.5)*(blood?3:4)+dirZ*push)});
   }
 }
 function streak(from,to,color=0xffe0b1){
@@ -1506,9 +1525,14 @@ function hurt(target,amount,actor=lead){
   if(target.dead)return;
   target.health-=amount;
   target.stagger=time+.34;
-  burst(target.x,worldHeight(target.x,target.z)+1.1,target.z,'red',target.health<=0?14:6);
+  const src=actor?.player||target;
+  const len=Math.max(.001,Math.hypot(target.x-src.x,target.z-src.z));
+  const dirX=(target.x-src.x)/len,dirZ=(target.z-src.z)/len;
+  burst(target.x,groundAt(target.x,target.z)+1.15,target.z,'red',target.health<=0?34:16,dirX,dirZ);
+  for(let i=0;i<3;i++)bloodSplat(target.x+dirX*(.5+i*.45)+(Math.random()-.5)*.4,target.z+dirZ*(.5+i*.45)+(Math.random()-.5)*.4,.18+Math.random()*.2);
   if(target.health>0)return;
   target.dead=true;target.deadAt=time;
+  bloodSplat(target.x,target.z,1.05+Math.random()*.35,true);
   target.model.gear.visible=false;
   addWeaponDrop(target);
   if(target.talk||target.weapon>=0)syncMarkers();
@@ -1648,6 +1672,8 @@ function playerHit(amount,actor=lead){
   const {player}=actor;
   player.hp=Math.max(0,player.hp-amount);
   player.lastHit=time;
+  burst(player.x,groundAt(player.x,player.z)+1.15,player.z,'red',10);
+  if(player.mode==='foot'&&Math.random()<.5)bloodSplat(player.x+(Math.random()-.5),player.z+(Math.random()-.5),.15);
   actor.hit.style.opacity='.66';
   if(player.hp<=0)arrest();
 }
@@ -1668,7 +1694,7 @@ function advanceNPC(dt){
   for(const npc of actors){
     if(npc.dead){
       animatePerson(npc.model,time,{dead:true});
-      if(time-npc.deadAt>16)npc.model.root.visible=false;
+      if(time-npc.deadAt>60)npc.model.root.visible=false;
       continue;
     }
     const target=npc.police?closestPlayer(npc,p=>onLand(p)&&(game.region!=='coast'||(npc.x>104)===(p.x>104))&&
@@ -1727,7 +1753,11 @@ function advanceNPC(dt){
     for(const driver of participants){
       const car=driver.player;
       if(car.mode==='car'&&nearest(car,npc)<1.84&&Math.abs(car.speed)>8){
+        const fling=Math.min(3.2,Math.abs(car.speed)*.16)*Math.sign(car.speed);
+        move(npc,Math.sin(car.angle)*fling,-Math.cos(car.angle)*fling,.3);
         hurt(npc,Math.abs(car.speed)*3.55,driver);
+        burst(npc.x,groundAt(npc.x,npc.z)+.6,npc.z,'red',22,Math.sin(car.angle),-Math.cos(car.angle));
+        bloodSplat(npc.x-Math.sin(car.angle)*.8,npc.z+Math.cos(car.angle)*.8,.5);
         break;
       }
     }
@@ -1926,8 +1956,17 @@ function animateEffects(dt){
     }
     if(e.velocity){
       e.mesh.position.addScaledVector(e.velocity,dt);
-      e.velocity.y-=8.2*dt;
-      e.mesh.scale.multiplyScalar(.975);
+      e.velocity.y-=(e.blood?9.8:8.2)*dt;
+      if(!e.blood)e.mesh.scale.multiplyScalar(.975);
+      if(e.blood&&e.mesh.position.y<=e.ground){
+        if(Math.random()<.45)bloodSplat(e.mesh.position.x,e.mesh.position.z,.07+Math.random()*.16);
+        e.mesh.removeFromParent();
+        return false;
+      }
+    }
+    if(e.grow){
+      const current=e.mesh.scale.x,target=e.grow;
+      if(current<target)e.mesh.scale.multiplyScalar(1+Math.min(.6,dt*.55));
     }
     if(e.shock){
       const spread=1-e.t/.42;
