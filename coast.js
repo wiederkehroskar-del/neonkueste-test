@@ -176,7 +176,7 @@ function toggleCoop(){
 const effectGeo=new T.SphereGeometry(.04,5,4);
 // Blut: Spritzer auf dem Boden und Lachen unter Getroffenen
 const splatGeo=new T.CircleGeometry(1,16);splatGeo.rotateX(-Math.PI/2);
-const bloodMat=new T.MeshStandardMaterial({color:0x4a0509,roughness:.22,metalness:.05,transparent:true,opacity:.92,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2});
+const bloodMat=new T.MeshStandardMaterial({color:0x4a0509,roughness:.5,metalness:0,envMapIntensity:.25,transparent:true,opacity:.92,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2});
 const groundAt=(x,z)=>game.interior?0:worldHeight(x,z);
 function bloodSplat(x,z,size,pool=false){
   const mesh=new T.Mesh(splatGeo,bloodMat);
@@ -323,9 +323,15 @@ function updateWeapon(){
   $('touch-drop').hidden=!flying;
   $('reticle').hidden=Boolean(game.prison);
   const ridingGun=(player.mode==='car'||boating)&&selected>=0&&!weapon.explosive;
-  $('flight-payload').hidden=!(flying||rotor||ridingGun);
-  $('flight-payload').textContent=flying?`F · Raketen ${player.plane.rockets}    B · Bomben ${player.plane.bombs}`:
-    rotor?`F · ${player.heli.military?'MG':'Schüsse'} ${player.heli.rounds}`:ridingGun&&stock?`F · ${weapon.name} ${stock.rounds} / ${stock.stock}`:'';
+  const inVehicle=player.mode!=='foot'&&!game.prison;
+  $('flight-payload').hidden=!inVehicle;
+  // Geschwindigkeit und Schüsse in jedem Fahrzeug
+  const kmh=Math.round(Math.abs(player.speed)*(player.mode==='car'?4.4:3.6));
+  const tempo=boating?`Tempo ${Math.round(Math.abs(player.speed)*1.94)} kn`:`Tempo ${kmh} km/h`;
+  $('flight-payload').textContent=!inVehicle?'':
+    flying?`${tempo} · Höhe ${Math.round(Math.max(0,player.flying))} m\nF · Raketen ${player.plane.rockets}    B · Bomben ${player.plane.bombs}`:
+    rotor?`${tempo} · Höhe ${Math.round(player.flying)} m\nF · ${player.heli.military?'MG':'Schüsse'}: ${player.heli.rounds} übrig`:
+    ridingGun&&stock?`${tempo}\nF · ${weapon.name}: ${stock.rounds} Schuss · ${stock.stock} Reserve`:`${tempo}\nKeine Schusswaffe · 1–9 wählen`;
   const driving=player.mode==='car'||player.mode==='boat';
   const craft=player.mode==='boat'?player.boat:player.car;
   $('weapon-kind').textContent=boating?(craft.kind==='jetski'?'JETSKI':'SPORTBOOT'):driving?craft.name.toUpperCase():
@@ -814,7 +820,7 @@ function makeNpc(x,z,options={}){
   setWeapon(model,weapon);
   model.root.position.set(x,worldHeight(x,z),z);
   const talk=options.voice?{id:`talk-${options.voice}-${options.i}`,type:'talk',x,z,line:options.voice,label:dialogue[options.voice].speaker,icon:'talk'}:null;
-  return {x,z,baseX:x,baseZ:z,angle:options.a||0,model,talk,health:security?94:police?75:64,dead:false,police,security,weapon,
+  return {x,z,baseX:x,baseZ:z,angle:options.a||0,model,talk,health:security?94:police?58:64,dead:false,police,security,weapon,
     pace:police?3.9:1.15,phase:(options.i||0)*1.71,lastShot:time+1,shoot:0,route:[],plan:0,deadAt:0};
 }
 function clearEffects(){
@@ -1330,14 +1336,14 @@ function raiseWanted(level,actor=lead){
     for(let i=game.police.filter(n=>!n.dead).length;i<game.wanted+1&&spawns.length;i++){
       const p=spawns.shift();
       const npc=makeNpc(p.x,p.z,{police:true,i, a:Math.atan2(origin.x-p.x,p.z-origin.z)});
-      npc.lastShot=time+2;
+      npc.lastShot=time+2;npc.wave=game.wave||0;
       game.police.push(npc);
     }
     if(game.wanted>1&&game.cruisers.length===0){
       const lanes=[{x:3,z:-37,a:Math.PI},{x:-3,z:59,a:0},{x:-2,z:-80,a:Math.PI},
         {x:54,z:26,a:0},{x:17,z:45,a:Math.PI/2},{x:-32,z:-55,a:Math.PI/2}];
       const start=lanes.filter(p=>nearest(p,origin)>22 && canMove(game.region,p.x,p.z,.9)).sort((a,b)=>nearest(a,origin)-nearest(b,origin))[0];
-      if(start)game.cruisers.push({...start,model:vehicle(world,{...start,color:0xb4c1c9},true),path:[],plan:0});
+      if(start)game.cruisers.push({...start,cruiser:true,health:190,dead:false,model:vehicle(world,{...start,color:0xb4c1c9},true),path:[],plan:0});
     }
     refresh();
     message('Die Polizei ist unterwegs!');
@@ -1346,7 +1352,7 @@ function raiseWanted(level,actor=lead){
 }
 function coolOff(){
   if(!game.wanted)return;
-  game.wanted=0;
+  game.wanted=0;game.wave=(game.wave||0)+1;
   game.fleeing=false;
   for(const npc of game.police)if(!npc.dead)npc.model.root.removeFromParent();
   game.police=game.police.filter(n=>n.dead);
@@ -1449,6 +1455,10 @@ function burstProjectile(shot){
       const distance=nearest(npc,at);
       if(!npc.dead&&distance<radius)hurt(npc,shot.type.damage*(1-distance/radius*.63),shot.actor);
     }
+    for(const car of game.cruisers){
+      const distance=nearest(car,at);
+      if(!car.dead&&distance<radius+1.2)damageCruiser(car,shot.type.damage*2.2*(1-distance/(radius+1.2)*.5),shot.actor);
+    }
   }
   if(['dynamite','bomb'].includes(shot.kind))raiseWanted(2,shot.actor);
   audioTone(shot.kind==='pulse'?216:145,49,shot.kind==='pulse'?.095:.23,'triangle',.11);
@@ -1538,8 +1548,46 @@ function hurt(target,amount,actor=lead){
   if(target.talk||target.weapon>=0)syncMarkers();
   if(game.wanted<3)raiseWanted(game.wanted+1,actor);
 }
+const smokeMat=new T.MeshBasicMaterial({color:0x2c2a2a,transparent:true,opacity:.55,depthWrite:false});
+const fireMat=new T.MeshBasicMaterial({color:0xff7a2a});
+const burntMat=new T.MeshStandardMaterial({color:0x1d1b1b,roughness:.95,metalness:.2});
+function smokePuff(x,y,z,fire=false){
+  const mesh=new T.Mesh(effectGeo,fire?fireMat:smokeMat);
+  mesh.position.set(x+(Math.random()-.5)*.8,y,z+(Math.random()-.5)*.8);
+  mesh.scale.setScalar(fire?3+Math.random()*3:5+Math.random()*4);
+  (game.interior?.root||world).add(mesh);
+  game.effects.push({mesh,t:fire?.35:1.8,rise:new T.Vector3((Math.random()-.5)*.6,fire?2.4:1.7,(Math.random()-.5)*.6)});
+}
+function damageCruiser(car,amount,actor=lead){
+  if(car.dead)return;
+  car.health-=amount;
+  burst(car.x,worldHeight(car.x,car.z)+1,car.z,'light',5);
+  raiseWanted(Math.max(2,game.wanted),actor);
+  if(car.health>0)return;
+  // Explosion
+  car.dead=true;car.smokeUntil=time+40;
+  const y=worldHeight(car.x,car.z);
+  burst(car.x,y+1,car.z,'light',40);
+  for(let i=0;i<14;i++)smokePuff(car.x,y+.8,car.z,i<7);
+  car.model.root.traverse(o=>{if(o.isMesh)o.material=burntMat;});
+  for(const light of car.model.lights)light.visible=false;
+  car.model.root.rotation.z=(Math.random()-.5)*.12;
+  car.model.root.position.y-=.12;
+  for(const npc of streetActors())if(!npc.dead&&nearest(npc,car)<4.2)hurt(npc,90,actor);
+  for(const a of participants)if(nearest(a.player,car)<4.2&&a.player.mode!=='heli'&&a.player.mode!=='plane')playerHit(28,a);
+  audioTone(120,38,.5,'sawtooth',.14);
+  message('Streifenwagen zerstört!');
+}
+function armedFighter(actor){
+  const gun=theme.guns[actor.inventory.weapon];
+  return actor.player.hp>=45&&gun&&!gun.explosive;
+}
 function advanceCruisers(dt){
   for(const car of game.cruisers){
+    if(car.dead){
+      if(time<car.smokeUntil&&Math.random()<dt*9)smokePuff(car.x,worldHeight(car.x,car.z)+1.1,car.z,Math.random()<.3);
+      continue;
+    }
     const target=closestPlayer(car,p=>onLand(p)&&p.x<=104);
     if(!target)continue;
     const {player}=target;
@@ -1561,13 +1609,13 @@ function advanceCruisers(dt){
     car.model.root.position.set(car.x,worldHeight(car.x,car.z)*.55,car.z);
     car.model.root.rotation.y=-car.a;
     for(const [i,light] of car.model.lights.entries())light.visible=Math.floor(time*7+i)%2===0;
-    if(d<5.2&&Math.abs(player.speed)<1.25&&player.mode!=='heli'&&time-game.crimeAt>3.1)drain+=dt*.58;
+    if(d<5.2&&Math.abs(player.speed)<1.25&&player.mode!=='heli'&&time-game.crimeAt>3.1&&!armedFighter(target))drain+=dt*.58;
   }
 }
 function aimTarget(range,close,actor){
   const {player,camera}=actor;
   if(game.interior)return null;
-  const actors=streetActors().filter(n=>!n.dead && nearest(n,player)<range);
+  const actors=[...streetActors(),...(close?[]:game.cruisers)].filter(n=>!n.dead && nearest(n,player)<range);
   if(close){
     const facing=player.angle;
     return actors.filter(n=>Math.abs(Math.atan2(Math.sin(Math.atan2(n.x-player.x,player.z-n.z)-facing),Math.cos(Math.atan2(n.x-player.x,player.z-n.z)-facing)))<1.43)
@@ -1644,7 +1692,7 @@ function attack(forceFist=false,actor=lead){
   const to=target?new T.Vector3(target.x,worldHeight(target.x,target.z)+1.13,target.z):
     new T.Vector3(player.x+Math.sin(aim)*22,y+Math.sin(view.pitch)*13,player.z-Math.cos(aim)*22);
   streak(from,to,index===4?0xe7b9fc:0xffcd97);
-  if(target)hurt(target,weapon.force,actor);
+  if(target)(target.cruiser?damageCruiser:hurt)(target,weapon.force,actor);
   if(!target||!target.dead)raiseWanted(Math.max(1,game.wanted),actor);
   audioTone(weapon.sound,42,.13,index===4?'triangle':'sawtooth',.074);
 }
@@ -1729,17 +1777,17 @@ function advanceNPC(dt){
         moving=npc.pace+(game.wanted-1)*.4;
         move(npc,Math.sin(npc.angle)*moving*dt,-Math.cos(npc.angle)*moving*dt,.33);
       }
-      if(hasSight&&d<21&&d>2.5&&time-npc.lastShot>1.7+npc.phase*.07){
+      if(hasSight&&d<21&&d>2.5&&time-npc.lastShot>2.3+npc.phase*.07){
         npc.lastShot=time;
         npc.shoot=.135;
         streak(new T.Vector3(npc.x,1.3,npc.z),new T.Vector3(player.x,1.2,player.z),0xffc886);
-        if(player.mode==='foot'||Math.abs(player.speed)<3){
-          const damage=game.fleeing?(d<11?7:4):(d<11?11:6);
+        if((player.mode==='foot'||Math.abs(player.speed)<3)&&Math.random()<(d<11?.75:.5)){
+          const damage=game.fleeing?(d<11?5:3):(d<11?7:4);
           playerHit(damage,target);
         }
         if(game.jailed)return;
       }
-      if(d<3.4 && Math.abs(player.speed)<1.45 && player.mode!=='heli' && time-game.crimeAt>2.7)drain+=dt;
+      if(d<3.4 && Math.abs(player.speed)<1.45 && player.mode!=='heli' && time-game.crimeAt>2.7 && !armedFighter(target))drain+=dt;
     }else{
       const offset=Math.sin(time*.25+npc.phase);
       const target={x:npc.baseX+Math.sin(npc.phase)*1.7*offset,z:npc.baseZ+Math.cos(npc.phase)*3.1*offset};
@@ -1768,6 +1816,12 @@ function advanceNPC(dt){
   }
   if(drain>1.22){arrest();return;}
   drain=Math.max(0,drain-dt*.16);
+  const wave=game.police.filter(n=>n.wave===(game.wave||0));
+  if(game.wanted&&wave.length&&wave.every(n=>n.dead)&&game.cruisers.every(c=>c.dead)&&time-game.crimeAt>2.5){
+    coolOff();
+    message('Du hast die Polizei besiegt! Die Fahndung ist aufgehoben.');
+    audioTone(330,660,.35);
+  }
   const escapingByAir=participants.every(({player})=>aboveStreet(player)&&player.flying>11);
   if(game.wanted&&((escapingByAir&&time-game.crimeAt>6.5)||
     (time-game.crimeAt>12&&time-game.lastSeen>7)))coolOff();
@@ -1964,6 +2018,10 @@ function animateEffects(dt){
         return false;
       }
     }
+    if(e.rise){
+      e.mesh.position.addScaledVector(e.rise,dt);
+      e.mesh.scale.multiplyScalar(1+dt*.9);
+    }
     if(e.grow){
       const current=e.mesh.scale.x,target=e.grow;
       if(current<target)e.mesh.scale.multiplyScalar(1+Math.min(.6,dt*.55));
@@ -2125,9 +2183,11 @@ function tickGuestHud(){
   hit.style.opacity=String(Math.max(0,.57-(time-player.lastHit)*1.54));
   reticle.hidden=Boolean(game.prison);
   const stock=inventory.ammo[inventory.weapon];
-  const equipment=game.prison?'Zellentrakt':player.mode==='car'?player.car.name:
-    player.mode==='boat'?player.boat.name:player.mode==='plane'?`Raketen ${player.plane.rockets} · Bomben ${player.plane.bombs}`:
-    player.mode==='heli'?`Bordwaffe · ${player.heli.rounds}`:stock?
+  const speed=Math.round(Math.abs(player.speed)*(player.mode==='car'?4.4:player.mode==='boat'?1.94:3.6))+(player.mode==='boat'?' kn':' km/h');
+  const gunText=stock&&!theme.guns[inventory.weapon]?.explosive?` · ${stock.rounds} Schuss`:'';
+  const equipment=game.prison?'Zellentrakt':player.mode==='car'?`${player.car.name} · ${speed}${gunText}`:
+    player.mode==='boat'?`${player.boat.name} · ${speed}${gunText}`:player.mode==='plane'?`${speed} · Raketen ${player.plane.rockets} · Bomben ${player.plane.bombs}`:
+    player.mode==='heli'?`${speed} · Bordwaffe ${player.heli.rounds}`:stock?
     `${theme.guns[inventory.weapon].name} · ${stock.rounds} / ${stock.stock}`:theme.fist.name;
   if($('equipment-two').textContent!==equipment)$('equipment-two').textContent=equipment;
 }
@@ -2221,10 +2281,9 @@ async function boot(){
           tickTraffic(tick);
         }
       }
-      if(game.wanted===0){
-        for(const {player} of participants){
-          if(time-player.lastHit>5&&player.hp<100)player.hp=Math.min(100,player.hp+tick*7);
-        }
+      for(const {player} of participants){
+        const calm=game.wanted===0;
+        if(time-player.lastHit>(calm?3.5:4.5)&&player.hp<100)player.hp=Math.min(100,player.hp+tick*(calm?10:4));
       }
       if(!game.prison)advanceProjectiles(tick);
       animateEffects(tick);
@@ -2392,4 +2451,6 @@ for(const button of document.querySelectorAll('[data-key],#touch-fire,#touch-mel
   });
   for(const name of ['pointerup','pointercancel','lostpointercapture'])button.addEventListener(name,()=>held.delete(key));
 }
+// Test-Zugang nur mit ?debug in der Adresse
+if(new URLSearchParams(location.search).has('debug'))window.__neon={game,lead,get time(){return time;}};
 boot();
