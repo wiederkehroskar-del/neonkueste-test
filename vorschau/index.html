@@ -9,6 +9,20 @@
   <link rel="stylesheet" href="coast.css">
 </head>
 <body>
+  <main id="title-screen" class="title-screen" aria-labelledby="game-title">
+    <div class="title-menu">
+      <h1 id="game-title" aria-label="Neonküste">Neon<span>küste</span></h1>
+      <div class="title-actions">
+        <button id="start-solo" class="title-start title-start-solo" type="button">1 Spieler <span data-icon="right" aria-hidden="true"></span></button>
+        <button id="start-coop" class="title-start" type="button">2 Spieler <span data-icon="players" aria-hidden="true"></span></button>
+      </div>
+      <div class="title-audio">
+        <button id="title-music-toggle" type="button"><span data-icon="sound" aria-hidden="true"></span> <span id="title-music-label">Titelmusik abspielen</span></button>
+        <p id="title-music-status" role="status"></p>
+      </div>
+    </div>
+    <audio id="title-music" src="assets/palmenbucht-bleibt-wach.mp3" preload="metadata" loop></audio>
+  </main>
   <header class="top">
     <a href="./" class="brand"><span class="logo" data-icon="palm"></span><span>NEONKÜSTE<small>FREIE FAHRT</small></span></a>
     <nav aria-label="Hauptmenü">
@@ -117,7 +131,7 @@
       <div id="modal-content"></div>
     </div>
   </dialog>
-  <audio id="soundtrack" src="assets/neon-coast.mp3" preload="none" loop></audio>
+  <audio id="soundtrack" src="assets/neon-coast.mp3" preload="none"></audio>
   <script type="module" src="coast.js"></script>
 </body>
 </html>

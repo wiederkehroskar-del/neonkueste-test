@@ -12,11 +12,13 @@ import { dialogue } from './assets/neon-dialogue.js';
 const $=id=>document.getElementById(id);
 const stage=$('stage'),sceneHost=$('scene'),modal=$('modal'),content=$('modal-content');
 const soundtrack=$('soundtrack');
+const gameTracks=[soundtrack.getAttribute('src'),'assets/neon-coast-alternate.mp3'];
+let gameTrack=0;
 soundtrack.volume=.22;
 const voice=new Audio();
 voice.volume=.87;
-const firstGameSound=new AbortController();
 const key='neonkueste-3d-save';
+const soundKey='neonkueste-sound';
 const oldKey='berlin-berge-save-v1';
 const nearest=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
 const clamp=(v,min,max)=>Math.min(max,Math.max(min,v));
@@ -103,7 +105,7 @@ let scene;
 let renderer;
 let camera;
 let audio;
-let sound=false;
+let sound=read(soundKey).enabled!==false;
 let toastTimer;
 let speechTimer;
 let hudFrame=0;
@@ -248,24 +250,34 @@ function message(text){
   $('toast').classList.add('show');
   toastTimer=setTimeout(()=>$('toast').classList.remove('show'),2800);
 }
-function setSound(enabled){
-  firstGameSound.abort();
+function rememberSound(enabled){
   sound=enabled;
+  try{localStorage.setItem(soundKey,JSON.stringify({enabled}));}catch{}
+}
+function playGameMusic(){
+  soundtrack.play().catch(error=>{
+    if(sound&&error.name!=='AbortError')message('Die Hintergrundmusik konnte nicht gestartet werden.');
+  });
+}
+function updateGameSound(){
   const button=$('sound');
   button.innerHTML=svg(sound?'sound':'mute');
   const label=sound?'Musik und Ton ausschalten':'Musik und Ton einschalten';
   button.title=label;
   button.setAttribute('aria-label',label);
   if(sound){
-    soundtrack.play().catch(error=>{
-      if(sound&&error.name!=='AbortError')message('Die Hintergrundmusik konnte nicht gestartet werden.');
-    });
+    playGameMusic();
   }else{
     soundtrack.pause();
     voice.pause();
     soundtrack.volume=.22;
   }
 }
+soundtrack.addEventListener('ended',()=>{
+  gameTrack=(gameTrack+1)%gameTracks.length;
+  soundtrack.src=gameTracks[gameTrack];
+  if(sound)playGameMusic();
+});
 function stopSpeech(){
   clearTimeout(speechTimer);
   voice.pause();
@@ -2320,8 +2332,7 @@ function renderViews(){
   }
   renderer.setScissorTest(false);
 }
-async function boot(){
-  fillIcons();
+async function boot(coop){
   try{
     renderer=new T.WebGLRenderer({antialias:true,powerPreference:'high-performance'});
   }catch{
@@ -2348,8 +2359,9 @@ async function boot(){
   makeZone(game.region);
   if(game.jailed)beginPrison();
   new ResizeObserver(resize).observe(stage);
+  if(coop)toggleCoop();
   resize();
-  viewport(.2);
+  for(const actor of participants)viewport(.2,actor);
   renderViews();
   $('loading').hidden=true;
   $('view-coop').disabled=false;
@@ -2418,12 +2430,10 @@ $('view-help').addEventListener('click',showHelp);
 $('guide').addEventListener('click',routeGuide);
 $('action').addEventListener('click',()=>{focusStage();interact();});
 $('sound').addEventListener('click',()=>{
-  setSound(!sound);
+  rememberSound(!sound);
+  updateGameSound();
   audioTone(370,610);
 });
-stage.addEventListener('pointerup',()=>{
-  if(renderer&&!modal.open)setSound(true);
-},{capture:true,signal:firstGameSound.signal});
 $('modal-close').addEventListener('click',closeModal);
 modal.addEventListener('close',()=>{
   if(modal.open)return;
@@ -2491,7 +2501,7 @@ window.addEventListener('keydown',event=>{
     if(activeModal==='cell-lock'&&['1','2','3'].includes(event.key))content.querySelector(`[data-light="${event.key}"]`)?.click();
     return;
   }
-  if(event.ctrlKey||event.metaKey||event.altKey||!renderer)return;
+  if(event.ctrlKey||event.metaKey||event.altKey||!world)return;
   const textKey=event.key.toLowerCase();
   const two=participants===pair&&(guestKeys[event.key]||guestKeys[textKey]);
   const actor=two?guest:lead;
@@ -2499,7 +2509,6 @@ window.addEventListener('keydown',event=>{
   const weaponKey=/^[1-9]$/.test(key);
   if(weaponKey||['w','a','s','d','q','c','shift',' ','f','g','e','r','b','next'].includes(key)){
     event.preventDefault();
-    if(!firstGameSound.signal.aborted && key!=='shift')setSound(true);
   }
   if(key==='e'&&!event.repeat)interact(actor);
   else if(key==='r'&&!event.repeat)reload(actor);
@@ -2556,4 +2565,35 @@ for(const button of document.querySelectorAll('[data-key],#touch-fire,#touch-mel
 }
 // Test-Zugang nur mit ?debug in der Adresse
 if(new URLSearchParams(location.search).has('debug'))window.__neon={game,lead,get time(){return time;}};
-boot();
+const titleScreen=$('title-screen');
+const titleMusic=$('title-music');
+const titleMusicLabel=$('title-music-label');
+const titleMusicStatus=$('title-music-status');
+titleMusic.volume=.38;
+function updateTitleMusicLabel(){
+  titleMusicLabel.textContent=titleMusic.paused?'Titelmusik abspielen':'Titelmusik pausieren';
+}
+for(const event of ['play','pause','error'])titleMusic.addEventListener(event,updateTitleMusicLabel);
+updateTitleMusicLabel();
+if(sound)titleMusic.play().catch(()=>{});
+$('title-music-toggle').addEventListener('click',()=>{
+  titleMusicStatus.textContent='';
+  const enabled=titleMusic.paused;
+  rememberSound(enabled);
+  if(!enabled){
+    titleMusic.pause();
+    return;
+  }
+  titleMusic.play().catch(error=>{
+    if(error.name!=='AbortError'&&!titleScreen.hidden)titleMusicStatus.textContent='Die Titelmusik konnte nicht abgespielt werden.';
+  });
+});
+for(const button of titleScreen.querySelectorAll('.title-start'))button.addEventListener('click',()=>{
+  if(titleScreen.hidden)return;
+  titleMusic.pause();
+  titleScreen.hidden=true;
+  updateGameSound();
+  focusStage();
+  boot(button.id==='start-coop');
+});
+fillIcons();

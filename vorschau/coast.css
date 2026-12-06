@@ -10,6 +10,71 @@ button:disabled{cursor:default;opacity:.47}
 a{color:inherit;text-decoration:none}
 [data-icon]{width:18px;height:18px;flex:none;display:inline-grid;place-items:center}
 svg{display:block;width:100%;height:100%;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+
+body:has(> .title-screen:not([hidden])) > :is(.top,#stage,.keys){display:none}
+.title-screen{
+  grid-row:1/-1;
+  display:grid;
+  align-items:center;
+  overflow:auto;
+  padding:clamp(24px,7vw,112px);
+  background:
+    linear-gradient(90deg,#100e1bec 0%,#100e1ba8 32%,#100e1b0a 66%),
+    url(assets/title-palmenbucht.webp) 65% center / cover no-repeat #100e1b;
+}
+.title-menu{width:min(100%,425px)}
+.title-menu h1{
+  margin:0 0 clamp(20px,4vh,42px);
+  color:#fff7ed;
+  font:800 clamp(64px,10vw,155px)/.96 Barlow,sans-serif;
+  letter-spacing:-.055em;
+  text-transform:uppercase;
+  text-shadow:0 6px 30px #0d091a70;
+}
+.title-menu h1 span{display:block;color:#ffac8e}
+.title-actions{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.title-start{
+  display:flex;
+  justify-content:space-between;
+  align-items:center;
+  min-height:54px;
+  padding:12px 16px;
+  border:1px solid #f9c1c77a;
+  border-radius:8px;
+  background:#211b30e6;
+  color:#fff0ed;
+  font-size:15px;
+  font-weight:700;
+}
+.title-start:hover{background:#39263e}
+.title-start-solo{color:#211725;background:#ffc29c;border-color:#ffd6b9}
+.title-start-solo:hover{background:#ffd5bc}
+.title-audio{margin-top:16px}
+.title-audio button{
+  display:inline-flex;
+  align-items:center;
+  gap:8px;
+  min-height:44px;
+  padding:6px 10px;
+  border:0;
+  border-radius:6px;
+  background:#161323d9;
+  color:#fbebe9;
+  font-size:12px;
+  font-weight:700;
+}
+.title-audio button:hover{background:#38293f}
+#title-music-status{margin:4px 0 0;font-size:12px}
+#title-music-status:empty{display:none}
+@media(max-width:600px){
+  .title-screen{
+    align-items:end;
+    padding-bottom:max(28px,env(safe-area-inset-bottom));
+    background-image:linear-gradient(0deg,#100e1bf5 0%,#100e1bb8 34%,#100e1b00 74%),url(assets/title-palmenbucht.webp);
+  }
+  .title-start{padding-inline:12px}
+}
+
 .top{height:64px;display:grid;align-items:center;grid-template-columns:1fr auto 1fr;padding:0 26px;border-bottom:1px solid #ffffff16;z-index:3;background:#181b23}
 .brand{width:max-content;display:flex;gap:10px;align-items:center;font:800 31px/.83 Barlow,sans-serif;letter-spacing:.045em}
 .brand small{display:block;color:#b6adad;font:700 8px/1 DM,sans-serif;letter-spacing:.22em;margin-top:6px}
